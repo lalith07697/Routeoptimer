@@ -1,0 +1,24 @@
+{
+  "name": "delivery-route-optimizer",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "backend",
+    "shared"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "dev:backend": "npm run dev --workspace=backend",
+    "dev:frontend": "npm run dev --workspace=frontend",
+    "dev:optimize": "cd optimization-service && python -m uvicorn app.main:app --reload --port 8001",
+    "build": "npm run build --workspace=backend && npm run build --workspace=frontend",
+    "setup": "npm install && npm run prisma:generate && npm run prisma:migrate && npm run db:seed",
+    "prisma:generate": "npm run prisma:generate --workspace=backend",
+    "prisma:migrate": "npm run prisma:migrate --workspace=backend",
+    "db:seed": "npm run db:seed --workspace=backend"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}

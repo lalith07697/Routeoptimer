@@ -1,0 +1,289 @@
+// This is your Prisma schema file for the Smart Delivery Route Optimizer
+// Supports SQLite (dev) and PostgreSQL (prod) via DATABASE_URL env var
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────
+// ENUMS (SQLite uses String, so defined via @@map)
+// ─────────────────────────────────────────────
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  role         String    @default("CUSTOMER") // ADMIN | RIDER | CUSTOMER
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  admin         Admin?
+  customer      Customer?
+  rider         Rider?
+  refreshTokens RefreshToken[]
+}
+
+model Admin {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  name      String
+  phone     String?
+  avatarUrl String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Customer {
+  id           String    @id @default(cuid())
+  userId       String    @unique
+  name         String
+  phone        String?
+  avatarUrl    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders        Order[]
+  addresses     Address[]
+  notifications Notification[]
+  feedbacks     Feedback[]
+}
+
+model Rider {
+  id                String    @id @default(cuid())
+  userId            String    @unique
+  employeeId        String    @unique @default("")
+  name              String
+  age               Int?
+  phone             String
+  vehicleType       String    @default("BIKE") // BIKE | SCOOTER | CAR | VAN | TRUCK
+  vehicleNumber     String?
+  licenseNumber     String?
+  vehicleCapacity   Float?
+  experience        Int?      // years of experience
+  employmentStatus  String    @default("ACTIVE") // ACTIVE | ON_LEAVE | INACTIVE
+  dateJoined        DateTime  @default(now())
+  currentAddress    String?
+  currentAddressLat Float?
+  currentAddressLng Float?
+  avatarUrl         String?
+  isOnline          Boolean   @default(false)
+  isAvailable       Boolean   @default(true)
+  currentLat        Float?
+  currentLng        Float?
+  lastLocationAt    DateTime?
+  totalDeliveries   Int       @default(0)
+  rating            Float     @default(5.0)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders           Order[]
+  trackingHistory  TrackingHistory[]
+  routeStops       RouteStop[]
+  routes           Route[]
+  notifications    RiderNotification[]
+}
+
+model Address {
+  id           String   @id @default(cuid())
+  customerId   String?
+  label        String?  // Home | Work | Other
+  addressLine1 String
+  addressLine2 String?
+  city         String
+  state        String
+  pincode      String
+  country      String   @default("India")
+  lat          Float?
+  lng          Float?
+  isGeocoded   Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  customer Customer? @relation(fields: [customerId], references: [id])
+  orders   Order[]
+}
+
+model Order {
+  id               String   @id @default(cuid())
+  orderNumber      String   @unique
+  customerId       String
+  riderId          String?
+  addressId        String
+  status           String   @default("PENDING")
+  // PENDING|CONFIRMED|PACKED|READY_FOR_PICKUP|RIDER_ASSIGNED|PICKED_UP|OUT_FOR_DELIVERY|NEARBY|DELIVERED|CANCELLED|FAILED|RETURNED
+
+  productName      String
+  quantity         Int      @default(1)
+  weightKg         Float    @default(0.5)
+  price            Float    @default(0)
+  instructions     String?
+  preferredDate    DateTime?
+  preferredSlot    String?  // MORNING | AFTERNOON | EVENING
+
+  // Delivery verification
+  otpCode          String?
+  otpVerified      Boolean  @default(false)
+  deliveryPhotoUrl String?
+  deliveredAt      DateTime?
+
+  // Tracking
+  estimatedArrival DateTime?
+  distanceKm       Float?
+
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  customer      Customer      @relation(fields: [customerId], references: [id])
+  rider         Rider?        @relation(fields: [riderId], references: [id])
+  address       Address       @relation(fields: [addressId], references: [id])
+  routeStops    RouteStop[]
+  notifications Notification[]
+  feedback      Feedback?
+  invoice       Invoice?
+  deliveryProof DeliveryProof?
+}
+
+model Route {
+  id              String   @id @default(cuid())
+  riderId         String
+  date            DateTime
+  status          String   @default("PENDING") // PENDING | ACTIVE | COMPLETED
+  totalStops      Int      @default(0)
+  completedStops  Int      @default(0)
+  totalDistanceKm Float?
+  estimatedMinutes Int?
+  polyline        String?  // JSON string of [[lat,lng],...]
+  startLat        Float?
+  startLng        Float?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  rider      Rider       @relation(fields: [riderId], references: [id])
+  routeStops RouteStop[]
+}
+
+model RouteStop {
+  id           String   @id @default(cuid())
+  routeId      String
+  orderId      String
+  riderId      String
+  stopNumber   Int
+  status       String   @default("PENDING") // PENDING | COMPLETED | SKIPPED
+  lat          Float
+  lng          Float
+  distanceKm   Float?
+  etaMinutes   Int?
+  completedAt  DateTime?
+  createdAt    DateTime @default(now())
+
+  route  Route  @relation(fields: [routeId], references: [id])
+  order  Order  @relation(fields: [orderId], references: [id])
+  rider  Rider  @relation(fields: [riderId], references: [id])
+}
+
+model TrackingHistory {
+  id        String   @id @default(cuid())
+  riderId   String
+  lat       Float
+  lng       Float
+  speed     Float?
+  heading   Float?
+  accuracy  Float?
+  timestamp DateTime @default(now())
+
+  rider Rider @relation(fields: [riderId], references: [id])
+}
+
+model Notification {
+  id         String   @id @default(cuid())
+  customerId String
+  orderId    String?
+  type       String   // ORDER_CONFIRMED | RIDER_ASSIGNED | OUT_FOR_DELIVERY | NEARBY | DELIVERED | etc.
+  title      String
+  message    String
+  isRead     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id])
+  order    Order?   @relation(fields: [orderId], references: [id])
+}
+
+model Feedback {
+  id          String   @id @default(cuid())
+  customerId  String
+  orderId     String   @unique
+  rating      Int      // 1-5
+  comment     String?
+  riderRating Int?
+  createdAt   DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id])
+  order    Order    @relation(fields: [orderId], references: [id])
+}
+
+model Invoice {
+  id          String   @id @default(cuid())
+  orderId     String   @unique
+  invoiceNumber String @unique
+  amount      Float
+  tax         Float    @default(0)
+  total       Float
+  pdfUrl      String?
+  createdAt   DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id])
+}
+
+model DeliveryProof {
+  id         String   @id @default(cuid())
+  orderId    String   @unique
+  type       String   // OTP | PHOTO | SIGNATURE
+  photoUrl   String?
+  signature  String?
+  otp        String?
+  verifiedAt DateTime?
+  createdAt  DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id])
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  isRevoked Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Setting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+model RiderNotification {
+  id        String   @id @default(cuid())
+  riderId   String
+  orderId   String?
+  type      String   // ORDER_ASSIGNED | ROUTE_UPDATED | DELIVERY_CANCELLED | NEXT_STOP
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  rider Rider @relation(fields: [riderId], references: [id], onDelete: Cascade)
+}
